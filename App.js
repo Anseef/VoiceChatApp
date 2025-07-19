@@ -7,12 +7,13 @@ import {
   FlatList,
   TouchableOpacity,
   BackHandler,
-  Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { Audio } from 'expo-av';
 import * as Speech from 'expo-speech';
+import * as FileSystem from 'expo-file-system';
 
 // Mock data for contacts
 const CONTACTS = [
@@ -30,83 +31,126 @@ const conversations = {
 
 
 // ---------------------------------------------------
-// Custom Hook: useVoiceRecognition (Expo Version)
-// Manages voice recognition using expo-av
+// Custom Hook: useVoiceRecognition (Expo Version with Gemini API)
 // ---------------------------------------------------
 const useVoiceRecognition = () => {
-  const [isListening, setIsListening] = useState(false);
+  const [status, setStatus] = useState('idle'); // 'idle', 'listening', 'processing'
   const [recognizedText, setRecognizedText] = useState('');
   const [error, setError] = useState('');
   const recognition = useRef(null);
+  const isOperationInProgress = useRef(false); // Lock to prevent race conditions
 
   useEffect(() => {
-    // Request microphone permissions when the hook is first used
     (async () => {
       await Audio.requestPermissionsAsync();
     })();
+    return () => {
+      if (recognition.current) {
+        recognition.current.stopAndUnloadAsync();
+      }
+    };
   }, []);
 
   const startListening = async () => {
-    if (isListening) {
-      await stopListening();
+    // Check if a full record-to-transcribe operation is already running
+    if (isOperationInProgress.current) {
+      console.log('Operation in progress. Skipping start request.');
+      return;
     }
-    
-    setRecognizedText('');
-    setError('');
-    setIsListening(true);
 
     try {
+      isOperationInProgress.current = true; // Acquire lock for the entire operation
+      setStatus('listening');
+      setRecognizedText('');
+      setError('');
+
+      await Audio.setAudioModeAsync({
+          allowsRecordingIOS: true,
+          playsInSilentModeIOS: true,
+      });
       const { recording } = await Audio.Recording.createAsync(
         Audio.RecordingOptionsPresets.HIGH_QUALITY
       );
       recognition.current = recording;
-      
-      // Note: Expo AV does not have a direct speech-to-text stream like the bare workflow library.
-      // This is a simplified simulation. For a real app, you would send the recorded audio
-      // file to a cloud service (like Google Speech-to-Text) for transcription.
-      // For this demo, we'll "pretend" by just stopping the recording after a few seconds
-      // and using a placeholder command. In a real scenario, the result from the API would set the text.
-      console.log('Recording started... Speak now.');
-      
-      // Simulate listening for 4 seconds
+      console.log('Recording started...');
+
+      // Automatically stop recording after 4 seconds and transcribe
       setTimeout(() => {
-        stopListening();
+        stopAndTranscribe();
       }, 4000);
 
     } catch (e) {
       console.error('Failed to start recording', e);
       setError('Failed to start recording.');
-      setIsListening(false);
+      setStatus('idle');
+      isOperationInProgress.current = false; // Release lock if starting fails
     }
   };
 
-  const stopListening = async () => {
+  const stopAndTranscribe = async () => {
     if (!recognition.current) {
-        setIsListening(false);
+        // If there's no recording, ensure the lock is released and exit.
+        isOperationInProgress.current = false;
         return;
     }
     
-    console.log('Stopping recording...');
-    setIsListening(false);
+    setStatus('processing');
+    console.log('Stopping recording and starting transcription...');
     try {
       await recognition.current.stopAndUnloadAsync();
       const uri = recognition.current.getURI();
-      console.log('Recording stopped and stored at', uri);
-      // In a real app, you would now upload this URI to a speech-to-text service.
-      // For the demo, we won't implement the transcription part.
-      // The command logic will be triggered manually or via a placeholder.
+      recognition.current = null;
+
+      if (!uri) {
+        throw new Error("Audio URI not found.");
+      }
+      
+      const base64Audio = await FileSystem.readAsStringAsync(uri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      
+      const apiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+      
+      const payload = {
+        contents: [{
+          parts: [
+            { text: "Transcribe this user's voice command from the audio. The command is likely for a chat application." },
+            { inlineData: { mimeType: 'audio/mp4', data: base64Audio } },
+          ],
+        }],
+      };
+
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (!response.ok) throw new Error(`API call failed: ${response.status}`);
+
+      const result = await response.json();
+      
+      if (result.candidates && result.candidates[0]?.content?.parts[0]?.text) {
+        const text = result.candidates[0].content.parts[0].text;
+        console.log('Transcription result:', text);
+        setRecognizedText(text.trim());
+      } else {
+        // This case handles successful API calls that return no transcription
+        console.log('API returned no transcription.');
+        setRecognizedText(''); // Ensure text is cleared
+      }
     } catch (e) {
-      console.error('Failed to stop recording', e);
+      console.error('Error during transcription:', e);
+      setError('Sorry, I could not understand. Please try again.');
+      Speech.speak('Sorry, I could not understand. Please try again.');
+    } finally {
+      setStatus('idle');
+      isOperationInProgress.current = false; // Release the lock at the end of the entire operation
     }
-    recognition.current = null;
   };
 
-  // This function is a placeholder for the result from a speech-to-text API
-  const mockRecognizeText = (text) => {
-    setRecognizedText(text);
-  };
-
-  return { isListening, recognizedText, error, startListening, stopListening, mockRecognizeText, setRecognizedText };
+  return { status, recognizedText, error, startListening, setRecognizedText };
 };
 
 
@@ -114,17 +158,16 @@ const useVoiceRecognition = () => {
 // Screen: ContactsScreen
 // ---------------------------------------------------
 const ContactsScreen = ({ navigation }) => {
-  const { recognizedText, startListening, mockRecognizeText, setRecognizedText } = useVoiceRecognition();
+  const { status, recognizedText, startListening, setRecognizedText } = useVoiceRecognition();
 
   useEffect(() => {
     const speakInstructions = () => {
-      const message = "Welcome. Say a contact's name to start a chat. For example, 'Chat with Alice'. Or say 'exit app' to close.";
-      Speech.speak(message, { language: 'en-US' });
+      const message = "Welcome. Say a command like, 'Chat with Alice'. Or say 'exit app' to close.";
+      Speech.speak(message, { language: 'en-US', onDone: startListening });
     };
     
     const unsubscribe = navigation.addListener('focus', () => {
         speakInstructions();
-        startListening();
     });
 
     return unsubscribe;
@@ -142,47 +185,48 @@ const ContactsScreen = ({ navigation }) => {
       
       const match = lowerCaseText.match(/chat with (\w+)/);
       if (match && match[1]) {
-        const contactName = match[1].charAt(0).toUpperCase() + match[1].slice(1);
-        const contact = CONTACTS.find(c => c.name === contactName);
+        const contactName = match[1];
+        const contact = CONTACTS.find(c => c.name.toLowerCase() === contactName.toLowerCase());
+        
         if (contact) {
           Speech.speak(`Opening chat with ${contact.name}`);
           setRecognizedText('');
           navigation.navigate('Chat', { contactName: contact.name });
         } else {
-          Speech.speak(`Sorry, I could not find a contact named ${contactName}. Please try again.`);
-          startListening();
+          Speech.speak(`Sorry, I could not find a contact named ${contactName}. Please say a name again.`, { onDone: startListening });
+          setRecognizedText('');
         }
+      } else {
+        Speech.speak("Sorry, I didn't understand. Please say 'chat with' and then a name.", { onDone: startListening });
+        setRecognizedText('');
       }
     }
   }, [recognizedText, navigation]);
-  
-  // --- Manual controls for demo since live transcription isn't available in Expo Go ---
-  const manualCommand = (command) => {
-    mockRecognizeText(command);
+
+  const getInstructionText = () => {
+    switch (status) {
+      case 'listening': return '🎤 Listening...';
+      case 'processing': return '🤔 Processing...';
+      default: return 'Say a command to begin.';
+    }
   };
 
   return (
     <SafeAreaView style={styles.container}>
       <Text style={styles.header}>Contacts</Text>
-      <Text style={styles.instruction}>🎤 Speak a command or use the buttons below for this demo.</Text>
+      <View style={styles.statusContainer}>
+        <Text style={styles.instruction}>{getInstructionText()}</Text>
+        {status === 'processing' && <ActivityIndicator size="large" color="#6200ee" />}
+      </View>
       <FlatList
         data={CONTACTS}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          <TouchableOpacity style={styles.contactItem} onPress={() => manualCommand(`Chat with ${item.name}`)}>
+          <View style={styles.contactItem}>
             <Text style={styles.contactName}>{item.name}</Text>
-          </TouchableOpacity>
+          </View>
         )}
       />
-      <View style={styles.demoControls}>
-        <Text style={styles.demoHeader}>Demo Voice Commands</Text>
-        <TouchableOpacity style={styles.demoButton} onPress={() => manualCommand('Chat with Alice')}>
-            <Text style={styles.demoButtonText}>"Chat with Alice"</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.demoButton} onPress={() => manualCommand('Exit app')}>
-            <Text style={styles.demoButtonText}>"Exit app"</Text>
-        </TouchableOpacity>
-      </View>
     </SafeAreaView>
   );
 };
@@ -194,13 +238,12 @@ const ContactsScreen = ({ navigation }) => {
 const ChatScreen = ({ route, navigation }) => {
   const { contactName } = route.params;
   const [messages, setMessages] = useState(conversations[contactName]);
-  const { recognizedText, startListening, mockRecognizeText, setRecognizedText } = useVoiceRecognition();
+  const { status, recognizedText, startListening, setRecognizedText } = useVoiceRecognition();
   
   useEffect(() => {
     const onFocus = () => {
-        const message = `Chat with ${contactName}. Say your message, or say 'go back' to return to contacts.`;
-        Speech.speak(message);
-        startListening();
+        const message = `Chat with ${contactName}. Say your message, or say 'go back'.`;
+        Speech.speak(message, { onDone: startListening });
     };
     const unsubscribe = navigation.addListener('focus', onFocus);
     return unsubscribe;
@@ -234,13 +277,26 @@ const ChatScreen = ({ route, navigation }) => {
       const finalMessages = [...updatedMessages, replyMessage];
       setMessages(finalMessages);
       conversations[contactName] = finalMessages;
-      Speech.speak(`New message from ${contactName}: ${replyText}`);
-      startListening(); // Listen for the next command
+      Speech.speak(`New message from ${contactName}: ${replyText}`, {
+          onDone: startListening // Listen for the next command after the reply is spoken
+      });
     }, 2500);
   };
   
+  const getInstructionText = () => {
+    switch (status) {
+      case 'listening': return '🎤 Listening for your message...';
+      case 'processing': return '🤔 Processing...';
+      default: return 'Say a message or "go back"';
+    }
+  };
+
   return (
     <SafeAreaView style={styles.container}>
+       <View style={styles.statusContainer}>
+        <Text style={styles.instruction}>{getInstructionText()}</Text>
+        {status === 'processing' && <ActivityIndicator size="large" color="#6200ee" />}
+      </View>
       <FlatList
         data={messages}
         keyExtractor={(item) => item.id}
@@ -250,15 +306,6 @@ const ChatScreen = ({ route, navigation }) => {
           </View>
         )}
       />
-      <View style={styles.demoControls}>
-        <Text style={styles.demoHeader}>Demo Voice Commands</Text>
-        <TouchableOpacity style={styles.demoButton} onPress={() => mockRecognizeText('Hello, how are you?')}>
-            <Text style={styles.demoButtonText}>"Hello, how are you?"</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.demoButton} onPress={() => mockRecognizeText('Go back')}>
-            <Text style={styles.demoButtonText}>"Go back"</Text>
-        </TouchableOpacity>
-      </View>
     </SafeAreaView>
   );
 };
@@ -305,12 +352,18 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     backgroundColor: '#fff',
   },
+  statusContainer: {
+    paddingVertical: 12,
+    backgroundColor: '#e0e0e0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 60,
+  },
   instruction: {
     textAlign: 'center',
     color: '#666',
     fontSize: 16,
-    padding: 10,
-    backgroundColor: '#e0e0e0',
+    fontWeight: '500',
   },
   contactItem: {
     padding: 20,
@@ -339,29 +392,6 @@ const styles = StyleSheet.create({
     borderColor: '#eee'
   },
   messageText: {
-    fontSize: 16,
-  },
-  demoControls: {
-    padding: 15,
-    backgroundColor: '#f0f0f0',
-    borderTopWidth: 1,
-    borderColor: '#ddd',
-  },
-  demoHeader: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    textAlign: 'center',
-    marginBottom: 10,
-  },
-  demoButton: {
-    backgroundColor: '#6200ee',
-    padding: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  demoButtonText: {
-    color: '#fff',
     fontSize: 16,
   },
 });
