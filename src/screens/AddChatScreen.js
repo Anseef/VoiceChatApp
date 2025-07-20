@@ -8,7 +8,6 @@ import * as Speech from 'expo-speech';
 import { useAppContext } from '../context/AppContext';
 
 const AddChatScreen = ({ navigation }) => {
-  // Get isAccessibilityMode from the global context instead of route params
   const { isAccessibilityMode } = useAppContext();
   const [contactName, setContactName] = useState('');
   
@@ -55,7 +54,6 @@ const AddChatScreen = ({ navigation }) => {
     if (contact) {
         if (isAccessibilityMode) {
             Speech.speak(`Starting chat with ${contact.name}.`, {
-                // Use replace so the user can't navigate "back" to the Add Chat screen
                 onDone: () => navigation.replace('Chat', { contact })
             });
         } else {
@@ -101,17 +99,17 @@ const AddChatScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
-  chatHeaderBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingTop: 50, paddingBottom: 15, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
-  backButton: { fontSize: 30, color: '#333', marginRight: 10, fontWeight: 'bold' },
-  chatHeaderTitle: { fontSize: 18, fontWeight: 'bold', marginLeft: 10 },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
+  chatHeaderBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15, paddingVertical: 10, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
+  backButton: { fontSize: 32, color: '#3366FF', fontWeight: '400' },
+  chatHeaderTitle: { fontSize: 18, fontWeight: '600', marginLeft: 10 },
 });
 
 const addChatStyles = StyleSheet.create({
   keyboardView: { flex: 1, alignItems: 'center', padding: 20 },
   label: { fontSize: 18, color: '#333', marginBottom: 10, marginTop: 20 },
-  input: { width: '100%', height: 50, backgroundColor: '#f0f0f0', borderRadius: 10, paddingHorizontal: 15, fontSize: 16, marginBottom: 20 },
-  button: { width: '100%', height: 50, backgroundColor: '#111', borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  input: { width: '100%', height: 50, backgroundColor: '#F0F0F0', borderRadius: 10, paddingHorizontal: 15, fontSize: 16, marginBottom: 20 },
+  button: { width: '100%', height: 50, backgroundColor: '#3366FF', borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   buttonText: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
 });
 

@@ -1,11 +1,11 @@
 // src/constants/mockData.js
 
 export const CONTACTS = [
-  { id: '1', name: 'Angel', lastMessage: 'Please help me find a good monitor for t...', time: '02:11', unread: 2, image: 'https://placehold.co/100x100/E6E6E6/000?text=A' },
-  { id: '2', name: 'Rahul', lastMessage: 'Gacor pisan kang', time: '02:11', unread: 0, image: 'https://placehold.co/100x100/E6E6E6/000?text=Z' },
-  { id: '3', name: 'Sam', lastMessage: 'Bima : No one can come today?', time: '02:11', unread: 2, image: 'https://placehold.co/100x100/E6E6E6/000?text=K' },
-  { id: '4', name: 'Amal', lastMessage: "You're now an admin", time: '02:11', unread: 0, image: 'https://placehold.co/100x100/E6E6E6/000?text=J' },
-  { id: '5', name: 'Rohit', lastMessage: 'Buy back 10k gallons, top up credit, b...', time: '02:11', unread: 0, image: 'https://placehold.co/100x100/E6E6E6/000?text=J' },
+  { id: '1', name: 'Angel', lastMessage: 'Please help me find a good monitor for t...', time: '02:11', unread: 2, image: require('../../assets/profileDemo.jpg') },
+  { id: '2', name: 'Rahul', lastMessage: 'Gacor pisan kang', time: '02:11', unread: 0, image: require('../../assets/profileDemo1.jpg') },
+  { id: '3', name: 'Sam', lastMessage: 'Bima : No one can come today?', time: '02:11', unread: 2, image: require('../../assets/profileDemo2.png') },
+  { id: '4', name: 'Amal', lastMessage: "You're now an admin", time: '02:11', unread: 0, image: require('../../assets/profileDemo3.png') },
+  { id: '5', name: 'Rohit', lastMessage: 'Buy back 10k gallons, top up credit, b...', time: '02:11', unread: 0, image: require('../../assets/profileDemo4.png') },
 ];
 
 export const initialConversations = {

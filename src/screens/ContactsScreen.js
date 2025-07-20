@@ -66,7 +66,10 @@ const ContactsScreen = ({ navigation }) => {
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <TouchableOpacity style={styles.contactItem} onPress={() => navigation.navigate('Chat', { contact: item })}>
-            <Image source={{ uri: item.image }} style={styles.contactImage} />
+            <Image 
+                source={typeof item.image === 'number' ? item.image : { uri: item.image }} 
+                style={styles.contactImage} 
+            />
             <View style={styles.contactInfo}>
               <Text style={styles.contactName}>{item.name}</Text>
               <Text style={styles.contactMessage}>{item.lastMessage}</Text>
@@ -90,16 +93,16 @@ const styles = StyleSheet.create({
   headerBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 50, paddingBottom: 15, backgroundColor: '#fff' },
   headerTitle: { fontSize: 32, fontWeight: 'bold' },
   toggleOuterContainer: { paddingHorizontal: 20, paddingBottom: 10, backgroundColor: '#fff' },
-  toggleContainer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f0f0f0', padding: 8, borderRadius: 10 },
-  toggleLabel: { fontSize: 16, color: '#555', fontWeight: '500' },
-  contactItem: { flexDirection: 'row', padding: 15, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
-  contactImage: { width: 55, height: 55, borderRadius: 27.5, marginRight: 15 },
+  toggleContainer: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', backgroundColor: '#dbe0f0ff', padding: 7, borderRadius: 10 },
+  toggleLabel: { fontSize: 16, color: '#6074e0ff', fontWeight: '600' },
+  contactItem: { flexDirection: 'row', padding: 14, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
+  contactImage: { width: 55, height: 55, borderRadius: 27.5, marginRight: 15,backgroundColor: '#fff' },
   contactInfo: { flex: 1 },
   contactName: { fontSize: 17, fontWeight: 'bold' },
-  contactMessage: { fontSize: 14, color: '#666', marginTop: 2 },
+  contactMessage: { fontSize: 14, color: '#a5addcff', marginTop: 2 },
   contactMeta: { alignItems: 'flex-end' },
   contactTime: { fontSize: 13, color: '#888' },
-  unreadBadge: { backgroundColor: '#facc15', borderRadius: 10, width: 20, height: 20, justifyContent: 'center', alignItems: 'center', marginTop: 5 },
+  unreadBadge: { backgroundColor: '#586eebff', borderRadius: 10, width: 20, height: 20, justifyContent: 'center', alignItems: 'center', marginTop: 5 },
   unreadText: { color: '#fff', fontWeight: 'bold', fontSize: 12 },
   newChatButton: { position: 'absolute', bottom: 30, right: 20, width: 60, height: 60, borderRadius: 30, backgroundColor: '#111', justifyContent: 'center', alignItems: 'center', elevation: 5, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.25, shadowRadius: 3.84 },
   newChatButtonText: { color: '#fff', fontSize: 30, lineHeight: 30 },

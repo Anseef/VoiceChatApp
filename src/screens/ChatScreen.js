@@ -108,7 +108,10 @@ const ChatScreen = ({ route, navigation }) => {
     <SafeAreaView style={styles.container}>
       <View style={styles.chatHeaderBar}>
         <TouchableOpacity onPress={() => navigation.goBack()}><Text style={styles.backButton}>‹</Text></TouchableOpacity>
-        <Image source={{ uri: contact.image }} style={styles.chatHeaderImage} />
+        <Image 
+          source={typeof contact.image === 'number' ? contact.image : { uri: contact.image }} 
+          style={styles.chatHeaderImage} 
+        />
         <Text style={styles.chatHeaderTitle}>{contact.name}</Text>
       </View>
       <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={60}>
