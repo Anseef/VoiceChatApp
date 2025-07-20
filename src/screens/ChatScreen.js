@@ -1,53 +1,65 @@
 import React, { useState, useEffect } from 'react';
 import {
-  SafeAreaView, View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform, Image, BackHandler
+  SafeAreaView, View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform, Image, BackHandler, ActivityIndicator
 } from 'react-native';
 import * as Speech from 'expo-speech';
 import { useVoiceRecognition } from '../hooks/useVoiceRecognition';
-import { conversations, getCurrentTimeInfo } from '../constants/mockData';
+import { getCurrentTimeInfo } from '../constants/mockData';
+import { useAppContext } from '../context/AppContext';
 
 const ChatScreen = ({ route, navigation }) => {
-  const { contact, isAccessibilityMode } = route.params;
+  const { conversations, setConversations, isAccessibilityMode } = useAppContext();
+  const contact = route?.params?.contact;
+
+  if (!contact) {
+    useEffect(() => {
+      navigation.goBack();
+    }, []);
+    return (
+      <SafeAreaView style={styles.errorContainer}>
+        <Text>Contact data is missing.</Text>
+        <ActivityIndicator size="large" style={{ marginTop: 20 }} />
+      </SafeAreaView>
+    );
+  }
+
   const [messages, setMessages] = useState(conversations[contact.name] || []);
   const [textInput, setTextInput] = useState('');
   const { status, recognizedText, error, startListening, setRecognizedText } = useVoiceRecognition();
-  
+
+  useEffect(() => {
+    setMessages(conversations[contact.name] || []);
+  }, [conversations, contact.name]);
+
   useEffect(() => {
     const onFocus = () => {
       if (isAccessibilityMode) {
-        setMessages(currentMessages => {
-          const unreadMessages = currentMessages.filter(m => !m.read && m.sender === contact.name);
+        const currentMsgs = conversations[contact.name] || [];
+        const unreadMsgs = currentMsgs.filter(m => !m.read && m.sender === contact.name);
 
-          if (unreadMessages.length > 0) {
-            const unreadCount = unreadMessages.length;
-            let speechOutput = `You have ${unreadCount} unread message${unreadCount > 1 ? 's' : ''} from ${contact.name}.`;
-            unreadMessages.forEach(msg => {
-                speechOutput += ` ${msg.text}.`;
-            });
-
-            Speech.speak(speechOutput, { onDone: startListening });
-
-            const updatedMessages = currentMessages.map(m => 
-                !m.read && m.sender === contact.name ? { ...m, read: true } : m
-            );
-            conversations[contact.name] = updatedMessages;
-            return updatedMessages;
-          } else {
-            const message = `Chat with ${contact.name}. You can send a message, ask 'what time is it', or say 'exit chat'.`;
-            Speech.speak(message, { onDone: startListening });
-          }
-          return currentMessages;
-        });
+        if (unreadMsgs.length > 0) {
+          const unreadCount = unreadMsgs.length;
+          let speechOutput = `You have ${unreadCount} unread message${unreadCount > 1 ? 's' : ''} from ${contact.name}.`;
+          unreadMsgs.forEach(msg => {
+            speechOutput += ` ${msg.text}.`;
+          });
+          Speech.speak(speechOutput, { onDone: startListening });
+          const updatedMsgs = currentMsgs.map(m =>
+            !m.read && m.sender === contact.name ? { ...m, read: true } : m
+          );
+          setConversations(prev => ({ ...prev, [contact.name]: updatedMsgs }));
+        } else {
+          const message = `Chat with ${contact.name}. You can send a message, ask 'what time is it', or say 'exit chat'.`;
+          Speech.speak(message, { onDone: startListening });
+        }
       }
     };
-
     const unsubscribe = navigation.addListener('focus', onFocus);
     return unsubscribe;
   }, [navigation, contact.name, isAccessibilityMode]);
 
   useEffect(() => {
     if (!isAccessibilityMode || status !== 'idle' || !recognizedText) return;
-
     const lowerCaseText = recognizedText.toLowerCase();
     if (lowerCaseText.includes('what time is it')) {
       Speech.speak(`The time is ${getCurrentTimeInfo()}`, { onDone: startListening });
@@ -64,41 +76,29 @@ const ChatScreen = ({ route, navigation }) => {
   const sendMessage = (text) => {
     if (!text.trim()) return;
     const newMessage = { id: Date.now().toString(), text, sender: 'user', read: true };
-    
-    setMessages(prevMessages => {
-        const updatedMessages = [...prevMessages, newMessage];
-        conversations[contact.name] = updatedMessages;
-        return updatedMessages;
-    });
-    
+    const updatedMessages = [...(conversations[contact.name] || []), newMessage];
+    setConversations(prev => ({ ...prev, [contact.name]: updatedMessages }));
     setTextInput('');
 
     if (isAccessibilityMode) {
-        Speech.speak(`You sent: ${text}`);
+      Speech.speak(`You sent: ${text}`);
     }
 
     setTimeout(() => {
       const replyText = `This is a simulated reply.`;
       const replyMessage = { id: Date.now().toString(), text: replyText, sender: contact.name, read: false };
-      
-      setMessages(prevMessages => {
-          const withReply = [...prevMessages, replyMessage];
-          conversations[contact.name] = withReply;
-          return withReply;
-      });
+      const messagesWithReply = [...updatedMessages, replyMessage];
+      setConversations(prev => ({ ...prev, [contact.name]: messagesWithReply }));
 
       if (isAccessibilityMode) {
-        Speech.speak(`New message from ${contact.name}: ${replyText}`, { 
-            onDone: () => {
-                setMessages(prevMessages => {
-                    const finalMessages = prevMessages.map(m => 
-                        m.id === replyMessage.id ? { ...m, read: true } : m
-                    );
-                    conversations[contact.name] = finalMessages;
-                    return finalMessages;
-                });
-                startListening();
-            } 
+        Speech.speak(`New message from ${contact.name}: ${replyText}`, {
+          onDone: () => {
+            const finalMessages = messagesWithReply.map(m =>
+              m.id === replyMessage.id ? { ...m, read: true } : m
+            );
+            setConversations(prev => ({ ...prev, [contact.name]: finalMessages }));
+            startListening();
+          }
         });
       }
     }, 1500);
@@ -106,7 +106,7 @@ const ChatScreen = ({ route, navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-       <View style={styles.chatHeaderBar}>
+      <View style={styles.chatHeaderBar}>
         <TouchableOpacity onPress={() => navigation.goBack()}><Text style={styles.backButton}>‹</Text></TouchableOpacity>
         <Image source={{ uri: contact.image }} style={styles.chatHeaderImage} />
         <Text style={styles.chatHeaderTitle}>{contact.name}</Text>
@@ -135,6 +135,7 @@ const ChatScreen = ({ route, navigation }) => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
+  errorContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   chatHeaderBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingTop: 50, paddingBottom: 15, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
   backButton: { fontSize: 30, color: '#333', marginRight: 10, fontWeight: 'bold' },
   chatHeaderImage: { width: 40, height: 40, borderRadius: 20 },

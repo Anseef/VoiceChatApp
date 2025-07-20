@@ -5,10 +5,11 @@ import {
 import * as Speech from 'expo-speech';
 import { useVoiceRecognition } from '../hooks/useVoiceRecognition';
 import { CONTACTS } from '../constants/mockData';
+import { useAppContext } from '../context/AppContext';
 
-const ContactsScreen = ({ navigation, isAccessibilityMode, setAccessibilityMode, setIsAuthenticated }) => {
+const ContactsScreen = ({ navigation }) => {
+  const { isAccessibilityMode, setAccessibilityMode, setIsAuthenticated } = useAppContext();
   const { status, recognizedText, error, startListening, setRecognizedText } = useVoiceRecognition();
-  const [isAddingChat, setIsAddingChat] = useState(false);
 
   useEffect(() => {
     const onFocus = () => {
@@ -23,47 +24,33 @@ const ContactsScreen = ({ navigation, isAccessibilityMode, setAccessibilityMode,
 
   useEffect(() => {
     if (!isAccessibilityMode || status !== 'idle' || !recognizedText) return;
-
     const lowerCaseText = recognizedText.toLowerCase();
-
-    if (isAddingChat) {
-        const contact = CONTACTS.find(c => c.name.toLowerCase() === lowerCaseText);
-        if (contact) {
-            Speech.speak(`Starting chat with ${lowerCaseText}`, { onDone: () => navigation.navigate('Chat', { contact, isAccessibilityMode }) });
-        } else {
-            Speech.speak(`Sorry, I could not find ${lowerCaseText}. Please say a command.`, { onDone: startListening });
-        }
-        setIsAddingChat(false);
-        setRecognizedText('');
-        return;
-    }
 
     if (lowerCaseText.includes('exit app')) {
       Speech.speak("Goodbye!"); BackHandler.exitApp();
     } else if (lowerCaseText.includes('go to profile') || lowerCaseText.includes('open profile')) {
-        Speech.speak("Navigating to profile.", { onDone: () => navigation.navigate('Profile') });
+      Speech.speak("Navigating to profile.", { onDone: () => navigation.navigate('Profile') });
     } else if (lowerCaseText.includes('log out')) {
-        Speech.speak("Logging you out. Goodbye!"); setIsAuthenticated(false);
+      Speech.speak("Logging you out. Goodbye!"); setIsAuthenticated(false);
     } else if (lowerCaseText.includes('add chat') || lowerCaseText.includes('new chat')) {
-        setIsAddingChat(true);
-        Speech.speak("Who would you like to chat with?", { onDone: startListening });
+      Speech.speak("Opening new chat screen.", { onDone: () => navigation.navigate('AddChat') });
     } else {
-        const match = lowerCaseText.match(/chat with (\w+)/);
-        if (match && match[1]) {
-          const contactName = match[1];
-          const contact = CONTACTS.find(c => c.name.toLowerCase().startsWith(contactName.toLowerCase()));
-          if (contact) {
-            Speech.speak(`Opening chat with ${contact.name}`);
-            navigation.navigate('Chat', { contact: contact, isAccessibilityMode });
-          } else {
-            Speech.speak(`Sorry, could not find ${contactName}. Please try again.`, { onDone: startListening });
-          }
+      const match = lowerCaseText.match(/chat with (\w+)/);
+      if (match && match[1]) {
+        const contactName = match[1];
+        const contact = CONTACTS.find(c => c.name.toLowerCase().startsWith(contactName.toLowerCase()));
+        if (contact) {
+          Speech.speak(`Opening chat with ${contact.name}`);
+          navigation.navigate('Chat', { contact });
         } else {
-          Speech.speak("Sorry, I didn't understand.", { onDone: startListening });
+          Speech.speak(`Sorry, could not find ${contactName}. Please try again.`, { onDone: startListening });
         }
+      } else {
+        Speech.speak("Sorry, I didn't understand.", { onDone: startListening });
+      }
     }
     setRecognizedText('');
-  }, [recognizedText, status, error, navigation, isAccessibilityMode, isAddingChat]);
+  }, [recognizedText, status, error, navigation, isAccessibilityMode]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -78,7 +65,7 @@ const ContactsScreen = ({ navigation, isAccessibilityMode, setAccessibilityMode,
         data={CONTACTS}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          <TouchableOpacity style={styles.contactItem} onPress={() => navigation.navigate('Chat', { contact: item, isAccessibilityMode })}>
+          <TouchableOpacity style={styles.contactItem} onPress={() => navigation.navigate('Chat', { contact: item })}>
             <Image source={{ uri: item.image }} style={styles.contactImage} />
             <View style={styles.contactInfo}>
               <Text style={styles.contactName}>{item.name}</Text>
@@ -91,14 +78,13 @@ const ContactsScreen = ({ navigation, isAccessibilityMode, setAccessibilityMode,
           </TouchableOpacity>
         )}
       />
-       <TouchableOpacity style={styles.newChatButton} onPress={() => navigation.navigate('AddChat', { isAccessibilityMode })}>
+       <TouchableOpacity style={styles.newChatButton} onPress={() => navigation.navigate('AddChat')}>
            <Text style={styles.newChatButtonText}>+</Text>
        </TouchableOpacity>
     </SafeAreaView>
   );
 };
 
-// You can move these styles to a separate file if preferred
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
   headerBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 50, paddingBottom: 15, backgroundColor: '#fff' },

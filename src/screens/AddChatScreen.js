@@ -1,23 +1,74 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   SafeAreaView, View, Text, StyleSheet, TouchableOpacity, TextInput, KeyboardAvoidingView, Alert
 } from 'react-native';
 import { CONTACTS } from '../constants/mockData';
+import { useVoiceRecognition } from '../hooks/useVoiceRecognition';
+import * as Speech from 'expo-speech';
+import { useAppContext } from '../context/AppContext';
 
-const AddChatScreen = ({ navigation, route }) => {
-  const { isAccessibilityMode } = route.params;
+const AddChatScreen = ({ navigation }) => {
+  // Get isAccessibilityMode from the global context instead of route params
+  const { isAccessibilityMode } = useAppContext();
   const [contactName, setContactName] = useState('');
+  
+  const { status, recognizedText, error, startListening, setRecognizedText } = useVoiceRecognition();
+
+  useEffect(() => {
+    const onFocus = () => {
+        if (isAccessibilityMode) {
+            Speech.speak("Please say the name of the contact you want to chat with, or say 'go back'.", {
+                onDone: startListening
+            });
+        }
+    };
+    const unsubscribe = navigation.addListener('focus', onFocus);
+    return unsubscribe;
+  }, [navigation, isAccessibilityMode]);
+
+  useEffect(() => {
+    if (!isAccessibilityMode || status !== 'idle' || !recognizedText) return;
+
+    const lowerCaseText = recognizedText.toLowerCase();
+
+    if (lowerCaseText.includes('go back')) {
+        Speech.speak("Going back.", { onDone: () => navigation.goBack() });
+    } else {
+        handleStartChat(recognizedText);
+    }
+    setRecognizedText('');
+  }, [recognizedText, status]);
 
   const handleStartChat = (name) => {
-    if (!name.trim()) {
-      Alert.alert('Invalid Name', 'Please enter a contact name.');
-      return;
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+        if (isAccessibilityMode) {
+            Speech.speak("Please say a name.", { onDone: startListening });
+        } else {
+            Alert.alert('Invalid Name', 'Please enter a contact name.');
+        }
+        return;
     }
-    const contact = CONTACTS.find(c => c.name.toLowerCase() === name.toLowerCase());
+    
+    const contact = CONTACTS.find(c => c.name.toLowerCase() === trimmedName.toLowerCase());
+    
     if (contact) {
-      navigation.replace('Chat', { contact, isAccessibilityMode });
+        if (isAccessibilityMode) {
+            Speech.speak(`Starting chat with ${contact.name}.`, {
+                // Use replace so the user can't navigate "back" to the Add Chat screen
+                onDone: () => navigation.replace('Chat', { contact })
+            });
+        } else {
+            navigation.replace('Chat', { contact });
+        }
     } else {
-      Alert.alert('Contact Not Found', `${name} is not in your contacts.`);
+        if (isAccessibilityMode) {
+            Speech.speak(`Sorry, ${trimmedName} is not in your contacts. Please say another name.`, {
+                onDone: startListening
+            });
+        } else {
+            Alert.alert('Contact Not Found', `${trimmedName} is not in your contacts.`);
+        }
     }
   };
 
@@ -28,17 +79,22 @@ const AddChatScreen = ({ navigation, route }) => {
         <Text style={styles.chatHeaderTitle}>New Chat</Text>
       </View>
       <KeyboardAvoidingView behavior="padding" style={addChatStyles.keyboardView}>
-        <Text style={addChatStyles.label}>Enter contact's name</Text>
+        <Text style={addChatStyles.label}>
+            {isAccessibilityMode ? `Listening for a contact's name...` : `Enter contact's name`}
+        </Text>
         <TextInput
           style={addChatStyles.input}
           placeholder="e.g., Angel"
           value={contactName}
           onChangeText={setContactName}
           onSubmitEditing={() => handleStartChat(contactName)}
+          editable={!isAccessibilityMode}
         />
-        <TouchableOpacity style={addChatStyles.button} onPress={() => handleStartChat(contactName)}>
-          <Text style={addChatStyles.buttonText}>Start Chat</Text>
-        </TouchableOpacity>
+        {!isAccessibilityMode && (
+            <TouchableOpacity style={addChatStyles.button} onPress={() => handleStartChat(contactName)}>
+                <Text style={addChatStyles.buttonText}>Start Chat</Text>
+            </TouchableOpacity>
+        )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

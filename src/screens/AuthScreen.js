@@ -1,15 +1,11 @@
 import React, { useState } from 'react';
 import {
-  SafeAreaView,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
-  KeyboardAvoidingView,
-  Alert
+  SafeAreaView, Text, StyleSheet, TouchableOpacity, TextInput, KeyboardAvoidingView, Alert, View
 } from 'react-native';
+import { useAppContext } from '../context/AppContext';
 
-const AuthScreen = ({ setIsAuthenticated }) => {
+const AuthScreen = () => {
+  const { setIsAuthenticated } = useAppContext();
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
