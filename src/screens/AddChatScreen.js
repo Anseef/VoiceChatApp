@@ -1,25 +1,29 @@
 import React, { useState, useEffect } from 'react';
 import {
-  SafeAreaView, View, Text, StyleSheet, TouchableOpacity, TextInput, KeyboardAvoidingView, Alert
+  SafeAreaView, View, Text, StyleSheet, TouchableOpacity,
+  TextInput, KeyboardAvoidingView, Alert
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { CONTACTS } from '../constants/mockData';
 import { useVoiceRecognition } from '../hooks/useVoiceRecognition';
 import * as Speech from 'expo-speech';
 import { useAppContext } from '../context/AppContext';
+import { FontAwesome } from "@expo/vector-icons";
+
 
 const AddChatScreen = ({ navigation }) => {
   const { isAccessibilityMode } = useAppContext();
   const [contactName, setContactName] = useState('');
-  
+
   const { status, recognizedText, error, startListening, setRecognizedText } = useVoiceRecognition();
 
   useEffect(() => {
     const onFocus = () => {
-        if (isAccessibilityMode) {
-            Speech.speak("Please say the name of the contact you want to chat with, or say 'go back'.", {
-                onDone: startListening
-            });
-        }
+      if (isAccessibilityMode) {
+        Speech.speak("Please say the name of the contact you want to chat with, or say 'go back'.", {
+          onDone: startListening
+        });
+      }
     };
     const unsubscribe = navigation.addListener('focus', onFocus);
     return unsubscribe;
@@ -31,9 +35,9 @@ const AddChatScreen = ({ navigation }) => {
     const lowerCaseText = recognizedText.toLowerCase();
 
     if (lowerCaseText.includes('go back')) {
-        Speech.speak("Going back.", { onDone: () => navigation.goBack() });
+      Speech.speak("Going back.", { onDone: () => navigation.goBack() });
     } else {
-        handleStartChat(recognizedText);
+      handleStartChat(recognizedText);
     }
     setRecognizedText('');
   }, [recognizedText, status]);
@@ -41,57 +45,79 @@ const AddChatScreen = ({ navigation }) => {
   const handleStartChat = (name) => {
     const trimmedName = name.trim();
     if (!trimmedName) {
-        if (isAccessibilityMode) {
-            Speech.speak("Please say a name.", { onDone: startListening });
-        } else {
-            Alert.alert('Invalid Name', 'Please enter a contact name.');
-        }
-        return;
+      if (isAccessibilityMode) {
+        Speech.speak("Please say a name.", { onDone: startListening });
+      } else {
+        Alert.alert('Invalid Name', 'Please enter a contact name.');
+      }
+      return;
     }
-    
+
     const contact = CONTACTS.find(c => c.name.toLowerCase() === trimmedName.toLowerCase());
-    
+
     if (contact) {
-        if (isAccessibilityMode) {
-            Speech.speak(`Starting chat with ${contact.name}.`, {
-                onDone: () => navigation.replace('Chat', { contact })
-            });
-        } else {
-            navigation.replace('Chat', { contact });
-        }
+      if (isAccessibilityMode) {
+        Speech.speak(`Starting chat with ${contact.name}.`, {
+          onDone: () => navigation.replace('Chat', { contact })
+        });
+      } else {
+        navigation.replace('Chat', { contact });
+      }
     } else {
-        if (isAccessibilityMode) {
-            Speech.speak(`Sorry, ${trimmedName} is not in your contacts. Please say another name.`, {
-                onDone: startListening
-            });
-        } else {
-            Alert.alert('Contact Not Found', `${trimmedName} is not in your contacts.`);
-        }
+      if (isAccessibilityMode) {
+        Speech.speak(`Sorry, ${trimmedName} is not in your contacts. Please say another name.`, {
+          onDone: startListening
+        });
+      } else {
+        Alert.alert('Contact Not Found', `${trimmedName} is not in your contacts.`);
+      }
     }
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.chatHeaderBar}>
-        <TouchableOpacity onPress={() => navigation.goBack()}><Text style={styles.backButton}>‹</Text></TouchableOpacity>
-        <Text style={styles.chatHeaderTitle}>New Chat</Text>
-      </View>
-      <KeyboardAvoidingView behavior="padding" style={addChatStyles.keyboardView}>
-        <Text style={addChatStyles.label}>
-            {isAccessibilityMode ? `Listening for a contact's name...` : `Enter contact's name`}
+      {/* Gradient Header */}
+      <LinearGradient
+        colors={['#586eeb', '#6074e0']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.headerBar}
+      >
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+          <FontAwesome name="chevron-left" size={24} color="#fff"/>
+        </TouchableOpacity>
+
+        <Text style={styles.headerTitle}>Add Chat</Text>
+      </LinearGradient>
+
+      {/* Body */}
+      <KeyboardAvoidingView behavior="padding" style={styles.keyboardView}>
+        <Text style={styles.label}>
+          {isAccessibilityMode ? `Listening for a contact's name...` : `Enter contact's name`}
         </Text>
-        <TextInput
-          style={addChatStyles.input}
-          placeholder="e.g., Angel"
-          value={contactName}
-          onChangeText={setContactName}
-          onSubmitEditing={() => handleStartChat(contactName)}
-          editable={!isAccessibilityMode}
-        />
+
+        {/* Card-style Input */}
+        <View style={styles.card}>
+          <TextInput
+            style={styles.input}
+            placeholder="e.g., Angel"
+            placeholderTextColor="#aaa"
+            value={contactName}
+            onChangeText={setContactName}
+            onSubmitEditing={() => handleStartChat(contactName)}
+            editable={!isAccessibilityMode}
+          />
+        </View>
+
         {!isAccessibilityMode && (
-            <TouchableOpacity style={addChatStyles.button} onPress={() => handleStartChat(contactName)}>
-                <Text style={addChatStyles.buttonText}>Start Chat</Text>
+          <LinearGradient
+            colors={['#111', '#333']}
+            style={styles.button}
+          >
+            <TouchableOpacity onPress={() => handleStartChat(contactName)} style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+              <Text style={styles.buttonText}>Start Chat</Text>
             </TouchableOpacity>
+          </LinearGradient>
         )}
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -99,17 +125,53 @@ const AddChatScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFFFFF' },
-  chatHeaderBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15, paddingVertical: 10, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
-  backButton: { fontSize: 32, color: '#3366FF', fontWeight: '400' },
-  chatHeaderTitle: { fontSize: 18, fontWeight: '600', marginLeft: 10 },
-});
+  container: { flex: 1, backgroundColor: '#fff' },
 
-const addChatStyles = StyleSheet.create({
-  keyboardView: { flex: 1, alignItems: 'center', padding: 20 },
-  label: { fontSize: 18, color: '#333', marginBottom: 10, marginTop: 20 },
-  input: { width: '100%', height: 50, backgroundColor: '#F0F0F0', borderRadius: 10, paddingHorizontal: 15, fontSize: 16, marginBottom: 20 },
-  button: { width: '100%', height: 50, backgroundColor: '#3366FF', borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  // Fancy Header
+  headerBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 50,
+    paddingBottom: 20,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+    elevation: 5,
+  },
+  headerTitle: { fontSize: 25, fontWeight: 'bold', marginLeft: 10, color: '#fff',marginTop: -3 },
+
+  // Body
+  keyboardView: { flex: 1, padding: 20, justifyContent: 'flex-start' },
+  label: { fontSize: 18, color: '#444', marginBottom: 22, fontWeight: '600' },
+
+  // Card Input
+  card: {
+    width: '100%',
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 8,
+    marginBottom: 25,
+  },
+  input: {
+    height: 55,
+    fontSize: 16,
+    paddingHorizontal: 10,
+    color: '#000',
+  },
+
+  // Button
+  button: {
+    width: '100%',
+    height: 55,
+    borderRadius: 16,
+    overflow: 'hidden',
+    elevation: 5,
+  },
   buttonText: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
 });
 

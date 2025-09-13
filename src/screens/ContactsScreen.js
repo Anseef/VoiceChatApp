@@ -6,6 +6,7 @@ import * as Speech from 'expo-speech';
 import { useVoiceRecognition } from '../hooks/useVoiceRecognition';
 import { CONTACTS } from '../constants/mockData';
 import { useAppContext } from '../context/AppContext';
+import { FontAwesome } from "@expo/vector-icons";
 
 const ContactsScreen = ({ navigation }) => {
   const { isAccessibilityMode, setAccessibilityMode, setIsAuthenticated } = useAppContext();
@@ -54,12 +55,19 @@ const ContactsScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.headerBar}><Text style={styles.headerTitle}>Chats</Text></View>
-      <View style={styles.toggleOuterContainer}>
-        <View style={styles.toggleContainer}>
-            <Text style={styles.toggleLabel}>Accessibility Mode</Text>
-            <Switch trackColor={{ false: "#ccc", true: "#81b0ff" }} thumbColor={isAccessibilityMode ? "#333" : "#f4f3f4"} onValueChange={setAccessibilityMode} value={isAccessibilityMode} />
-        </View>
+      <View style={styles.headerBar}>
+        <Text style={styles.headerTitle}>Chats</Text>
+        <TouchableOpacity
+          style={styles.toggleIcon}
+          onPress={() => setAccessibilityMode(!isAccessibilityMode)}
+        >
+          {isAccessibilityMode ? (
+            <FontAwesome name="low-vision" size={25} color="#586eeb" />
+          ) : (
+            <FontAwesome name="eye" size={25} color="#000" />
+          )}
+        </TouchableOpacity>
+        
       </View>
       <FlatList
         data={CONTACTS}
@@ -81,18 +89,17 @@ const ContactsScreen = ({ navigation }) => {
           </TouchableOpacity>
         )}
       />
-       <TouchableOpacity style={styles.newChatButton} onPress={() => navigation.navigate('AddChat')}>
+       {/* <TouchableOpacity style={styles.newChatButton} onPress={() => navigation.navigate('AddChat')}>
            <Text style={styles.newChatButtonText}>+</Text>
-       </TouchableOpacity>
+       </TouchableOpacity> */}
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
-  headerBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 50, paddingBottom: 15, backgroundColor: '#fff' },
+  headerBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 50, paddingBottom: 30, backgroundColor: '#fff' },
   headerTitle: { fontSize: 32, fontWeight: 'bold' },
-  toggleOuterContainer: { paddingHorizontal: 20, paddingBottom: 10, backgroundColor: '#fff' },
   toggleContainer: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', backgroundColor: '#dbe0f0ff', padding: 7, borderRadius: 10 },
   toggleLabel: { fontSize: 16, color: '#6074e0ff', fontWeight: '600' },
   contactItem: { flexDirection: 'row', padding: 14, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
