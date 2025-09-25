@@ -4,15 +4,18 @@ import {
   TouchableOpacity, TextInput, KeyboardAvoidingView,
   Platform, Image, BackHandler, ActivityIndicator
 } from 'react-native';
+import * as Speech from 'expo-speech';
 import { useVoiceRecognition } from '../hooks/useVoiceRecognition';
 import { useAppContext } from '../context/AppContext';
 import { FontAwesome } from "@expo/vector-icons";
 import { useHeaderHeight } from '@react-navigation/elements';
+import { imageMap } from '../utils/imageMap';
 
 const ChatScreen = ({ route, navigation }) => {
   const { conversations, setConversations, isAccessibilityMode } = useAppContext();
   const contact = route?.params?.contact;
   const headerHeight = useHeaderHeight();
+
   if (!contact) {
     useEffect(() => { navigation.goBack(); }, []);
     return (
@@ -31,7 +34,43 @@ const ChatScreen = ({ route, navigation }) => {
     setMessages(conversations[contact.name] || []);
   }, [conversations, contact.name]);
 
-  // Speech handlers omitted (same as your code)...
+  // Re-integrated voice logic
+  useEffect(() => {
+    const onFocus = () => {
+      if (isAccessibilityMode) {
+        const currentMsgs = conversations[contact.name] || [];
+        const unreadMsgs = currentMsgs.filter(m => !m.read && m.sender === contact.name);
+
+        if (unreadMsgs.length > 0) {
+          const unreadCount = unreadMsgs.length;
+          let speechOutput = `You have ${unreadCount} unread message${unreadCount > 1 ? 's' : ''} from ${contact.name}.`;
+          unreadMsgs.forEach(msg => { speechOutput += ` ${msg.text}.`; });
+          Speech.speak(speechOutput, { onDone: startListening });
+          const updatedMsgs = currentMsgs.map(m => !m.read && m.sender === contact.name ? { ...m, read: true } : m);
+          setConversations(prev => ({ ...prev, [contact.name]: updatedMsgs }));
+        } else {
+          const message = `Chat with ${contact.name}. You can send a message, ask 'How are you!', or say 'exit chat'.`;
+          Speech.speak(message, { onDone: startListening });
+        }
+      }
+    };
+    const unsubscribe = navigation.addListener('focus', onFocus);
+    return unsubscribe;
+  }, [navigation, contact.name, isAccessibilityMode]);
+
+  useEffect(() => {
+    if (!isAccessibilityMode || status !== 'idle' || !recognizedText) return;
+    const lowerCaseText = recognizedText.toLowerCase();
+    
+    if (lowerCaseText.includes('exit chat') || lowerCaseText.includes('go back')) {
+      Speech.speak("Exiting chat.", { onDone: () => navigation.goBack() });
+    } else if (lowerCaseText.includes('exit app')) {
+      Speech.speak("Goodbye!"); BackHandler.exitApp();
+    } else {
+      sendMessage(recognizedText);
+    }
+    setRecognizedText('');
+  }, [recognizedText, status, error]);
 
   const sendMessage = (text) => {
     if (!text.trim()) return;
@@ -39,6 +78,28 @@ const ChatScreen = ({ route, navigation }) => {
     const updatedMessages = [...(conversations[contact.name] || []), newMessage];
     setConversations(prev => ({ ...prev, [contact.name]: updatedMessages }));
     setTextInput('');
+
+    if (isAccessibilityMode) {
+      Speech.speak(`You sent: ${text}`);
+    }
+
+    // --- SUGGESTION: Restore simulated replies ---
+    setTimeout(() => {
+      const replyText = `This is a simulated reply.`;
+      const replyMessage = { id: Date.now().toString(), text: replyText, sender: contact.name, read: false };
+      const messagesWithReply = [...updatedMessages, replyMessage];
+      setConversations(prev => ({ ...prev, [contact.name]: messagesWithReply }));
+
+      if (isAccessibilityMode) {
+        Speech.speak(`New message from ${contact.name}: ${replyText}`, {
+          onDone: () => {
+            const finalMessages = messagesWithReply.map(m => m.id === replyMessage.id ? { ...m, read: true } : m);
+            setConversations(prev => ({ ...prev, [contact.name]: finalMessages }));
+            startListening();
+          }
+        });
+      }
+    }, 1500);
   };
 
   return (
@@ -50,7 +111,7 @@ const ChatScreen = ({ route, navigation }) => {
         </TouchableOpacity>
         <View style={styles.contactCardContainer}>
           <Image
-            source={typeof contact.image === 'number' ? contact.image : { uri: contact.image }}
+            source={imageMap[contact.image] || { uri: contact.image }}
             style={styles.chatHeaderImage}
           />
           <Text style={styles.chatHeaderTitle}>{contact.name}</Text>

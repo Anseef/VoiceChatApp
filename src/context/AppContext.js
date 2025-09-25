@@ -14,6 +14,7 @@ export const AppProvider = ({ children }) => {
     const [isAuthenticated, setIsAuthenticated] = useState(false);
     const [isAccessibilityMode, setAccessibilityMode] = useState(true);
     const [conversations, setConversations] = useState(initialConversations);
+    const [contacts, setContacts] = useState([]);
 
     const value = {
         isAuthenticated,
@@ -21,7 +22,9 @@ export const AppProvider = ({ children }) => {
         isAccessibilityMode,
         setAccessibilityMode,
         conversations,
-        setConversations
+        setConversations,
+        contacts,
+        setContacts
     };
 
     return (

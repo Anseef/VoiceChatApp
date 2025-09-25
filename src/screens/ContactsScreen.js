@@ -1,118 +1,258 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
-  SafeAreaView, View, Text, StyleSheet, FlatList, TouchableOpacity, Switch, Image, BackHandler
+    SafeAreaView,
+    View,
+    Text,
+    StyleSheet,
+    FlatList,
+    TouchableOpacity,
+    Switch,
+    Image,
+    BackHandler,
+    ActivityIndicator,
+    TextInput
 } from 'react-native';
 import * as Speech from 'expo-speech';
-import { useVoiceRecognition } from '../hooks/useVoiceRecognition';
-import { CONTACTS } from '../constants/mockData';
-import { useAppContext } from '../context/AppContext';
+import { useIsFocused } from '@react-navigation/native';
 import { FontAwesome } from "@expo/vector-icons";
+import { imageMap } from '../utils/imageMap';
+import { useVoiceRecognition } from '../hooks/useVoiceRecognition';
+import { useAppContext } from '../context/AppContext';
 
 const ContactsScreen = ({ navigation }) => {
-  const { isAccessibilityMode, setAccessibilityMode, setIsAuthenticated } = useAppContext();
-  const { status, recognizedText, error, startListening, setRecognizedText } = useVoiceRecognition();
+    const { isAccessibilityMode, setAccessibilityMode, setIsAuthenticated, contacts, setContacts } = useAppContext();
+    const { status, recognizedText, error, startListening, setRecognizedText } = useVoiceRecognition();
 
-  useEffect(() => {
-    const onFocus = () => {
-      if (isAccessibilityMode) {
-        const message = "Welcome. Say 'Chat with' and a name, 'add chat', 'go to profile', or 'log out'.";
-        Speech.speak(message, { language: 'en-US', onDone: startListening });
-      }
-    };
-    const unsubscribe = navigation.addListener('focus', onFocus);
-    return unsubscribe;
-  }, [navigation, isAccessibilityMode]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [fetchError, setFetchError] = useState(null);
+    const isFocused = useIsFocused();
+    const hasVisited = useRef(false);
 
-  useEffect(() => {
-    if (!isAccessibilityMode || status !== 'idle' || !recognizedText) return;
-    const lowerCaseText = recognizedText.toLowerCase();
+    useEffect(() => {
+        const fetchContacts = async () => {
+            if (isLoading) {
+                setFetchError(null);
+                try {
+                    const API_URL = 'http://10.180.131.188:3001';
+                    const response = await fetch(`${API_URL}/contact`);
 
-    if (lowerCaseText.includes('exit app')) {
-      Speech.speak("Goodbye!"); BackHandler.exitApp();
-    } else if (lowerCaseText.includes('go to profile') || lowerCaseText.includes('open profile')) {
-      Speech.speak("Navigating to profile.", { onDone: () => navigation.navigate('Profile') });
-    } else if (lowerCaseText.includes('log out')) {
-      Speech.speak("Logging you out. Goodbye!"); setIsAuthenticated(false);
-    } else if (lowerCaseText.includes('add chat') || lowerCaseText.includes('new chat')) {
-      Speech.speak("Opening new chat screen.", { onDone: () => navigation.navigate('AddChat') });
-    } else {
-      const match = lowerCaseText.match(/chat with (\w+)/);
-      if (match && match[1]) {
-        const contactName = match[1];
-        const contact = CONTACTS.find(c => c.name.toLowerCase().startsWith(contactName.toLowerCase()));
-        if (contact) {
-          Speech.speak(`Opening chat with ${contact.name}`);
-          navigation.navigate('Chat', { contact });
-        } else {
-          Speech.speak(`Sorry, could not find ${contactName}. Please try again.`, { onDone: startListening });
+                    if (!response.ok) {
+                        const errorData = await response.json();
+                        throw new Error(errorData.message || 'Failed to fetch contacts.');
+                    }
+                    const data = await response.json();
+                    setContacts(data);
+                } catch (error) {
+                    console.error(error);
+                    setFetchError(error.message);
+                } finally {
+                    setIsLoading(false);
+                }
+            }
+        };
+
+        if (isFocused) {
+            fetchContacts();
         }
-      } else {
-        Speech.speak("Sorry, I didn't understand.", { onDone: startListening });
-      }
-    }
-    setRecognizedText('');
-  }, [recognizedText, status, error, navigation, isAccessibilityMode]);
+    }, [isFocused]);
 
-  return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.headerBar}>
-        <Text style={styles.headerTitle}>Chats</Text>
-        <TouchableOpacity
-          style={styles.toggleIcon}
-          onPress={() => setAccessibilityMode(!isAccessibilityMode)}
-        >
-          {isAccessibilityMode ? (
-            <FontAwesome name="low-vision" size={25} color="#586eeb" />
-          ) : (
-            <FontAwesome name="eye" size={25} color="#000" />
-          )}
-        </TouchableOpacity>
-        
-      </View>
-      <FlatList
-        data={CONTACTS}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <TouchableOpacity style={styles.contactItem} onPress={() => navigation.navigate('Chat', { contact: item })}>
-            <Image 
-                source={typeof item.image === 'number' ? item.image : { uri: item.image }} 
-                style={styles.contactImage} 
-            />
-            <View style={styles.contactInfo}>
-              <Text style={styles.contactName}>{item.name}</Text>
-              <Text style={styles.contactMessage}>{item.lastMessage}</Text>
-            </View>
-            <View style={styles.contactMeta}>
-              <Text style={styles.contactTime}>{item.time}</Text>
-              {item.unread > 0 && (<View style={styles.unreadBadge}><Text style={styles.unreadText}>{item.unread}</Text></View>)}
-            </View>
-          </TouchableOpacity>
-        )}
-      />
-       {/* <TouchableOpacity style={styles.newChatButton} onPress={() => navigation.navigate('AddChat')}>
-           <Text style={styles.newChatButtonText}>+</Text>
-       </TouchableOpacity> */}
-    </SafeAreaView>
-  );
+    useEffect(() => {
+        if (isFocused && isAccessibilityMode) {
+            if (isLoading) {
+                return;
+            }
+
+            if (fetchError) {
+                Speech.speak(`There was an error loading contacts: ${fetchError}`);
+                return;
+            }
+            let message;
+            if (!hasVisited.current) {
+              // This is the first time visiting the screen successfully
+              message = "Welcome. Say 'Chat with' and a name, 'add chat', 'go to profile', or 'log out'.";
+              // Set the flag so this block doesn't run again
+              hasVisited.current = true;
+            } else {
+              // This is for all subsequent visits to the screen
+              message = "Welcome. To open a chat, say 'chat with' and the person's name.";
+            }
+            Speech.speak(message, { onDone: startListening });
+        }
+    }, [isFocused, isLoading, fetchError, isAccessibilityMode]);
+
+    useEffect(() => {
+        if (!isAccessibilityMode || status !== 'idle' || !recognizedText || !isFocused) return;
+
+        const lowerCaseText = recognizedText.toLowerCase();
+
+        if (lowerCaseText.includes('exit app')) {
+            Speech.speak("Goodbye!");
+            BackHandler.exitApp();
+        } else if (lowerCaseText.includes('go to profile')) {
+            Speech.speak("Navigating to profile.", { onDone: () => navigation.navigate('Profile') });
+        } else if (lowerCaseText.includes('log out')) {
+            Speech.speak("Logging you out. Goodbye!", { onDone: () => setIsAuthenticated(false) });
+        } else if (lowerCaseText.includes('add chat')) {
+            Speech.speak("Opening new chat screen.", { onDone: () => navigation.navigate('AddChat') });
+        } else {
+            const match = lowerCaseText.match(/chat with (.*)/);
+
+            if (match && match[1]) {
+                let capturedName = match[1].trim();
+                capturedName = capturedName.replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g,"").replace(/\s{2,}/g," ");
+                const contact = contacts.find(c => c.name.toLowerCase() === capturedName);
+
+                if (contact) {
+                    Speech.speak(`Opening chat with ${contact.name}`);
+                    navigation.navigate('Chat', { contact });
+                } else {
+                    console.log(capturedName)
+                    Speech.speak(`Sorry, I could not find a contact named ${capturedName}.`, { onDone: startListening });
+                }
+            } else {
+                Speech.speak("Sorry, I didn't understand that command.", { onDone: startListening });
+            }
+        }
+        setRecognizedText('');
+    }, [recognizedText, status, contacts]);
+
+
+    if (isLoading) {
+        return (
+            <SafeAreaView style={styles.centeredContainer}>
+                <ActivityIndicator size="large" color="#586eeb" />
+            </SafeAreaView>
+        );
+    }
+
+    if (fetchError) {
+        return (
+            <SafeAreaView style={styles.centeredContainer}>
+                <Text style={styles.errorText}>Error fetching data:</Text>
+                <Text style={styles.errorText}>{fetchError}</Text>
+            </SafeAreaView>
+        );
+    }
+
+    return (
+        <SafeAreaView style={styles.container}>
+          <View style={styles.headerBar}>
+            <Text style={styles.headerTitle}>Chats</Text>
+            <TouchableOpacity
+                style={styles.toggleIcon}
+                onPress={() => setAccessibilityMode(!isAccessibilityMode)}
+            >
+                {isAccessibilityMode ? (
+                    <FontAwesome name="low-vision" size={25} color="#586eeb" />
+                ) : (
+                    <FontAwesome name="eye" size={25} color="#000" />
+                )}
+            </TouchableOpacity>
+          </View>
+          <FlatList
+            data={contacts}
+            keyExtractor={(item) => item._id}
+            renderItem={({ item }) => {
+              const imageSource = imageMap[item.image] || { uri: item.image };
+              return (
+                <TouchableOpacity style={styles.contactItem} onPress={() => navigation.navigate('Chat', { contact: item })}>
+                  <Image 
+                    source={imageSource}
+                    style={styles.contactImage} 
+                  />
+                  <View style={styles.contactInfo}>
+                    <Text style={styles.contactName}>{item.name}</Text>
+                    <Text style={styles.contactMessage}>{item.lastMessage}</Text>
+                  </View>
+                  <View style={styles.contactMeta}>
+                    <Text style={styles.contactTime}>{item.time}</Text>
+                    {item.unread > 0 && (<View style={styles.unreadBadge}><Text style={styles.unreadText}>{item.unread}</Text></View>)}
+                  </View>
+                </TouchableOpacity>
+              );
+            }}
+          />
+        </SafeAreaView>
+    );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
-  headerBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 50, paddingBottom: 30, backgroundColor: '#fff' },
-  headerTitle: { fontSize: 32, fontWeight: 'bold' },
-  toggleContainer: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', backgroundColor: '#dbe0f0ff', padding: 7, borderRadius: 10 },
-  toggleLabel: { fontSize: 16, color: '#6074e0ff', fontWeight: '600' },
-  contactItem: { flexDirection: 'row', padding: 14, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
-  contactImage: { width: 55, height: 55, borderRadius: 27.5, marginRight: 15,backgroundColor: '#fff' },
-  contactInfo: { flex: 1 },
-  contactName: { fontSize: 17, fontWeight: 'bold' },
-  contactMessage: { fontSize: 14, color: '#a5addcff', marginTop: 2 },
-  contactMeta: { alignItems: 'flex-end' },
-  contactTime: { fontSize: 13, color: '#888' },
-  unreadBadge: { backgroundColor: '#586eebff', borderRadius: 10, width: 20, height: 20, justifyContent: 'center', alignItems: 'center', marginTop: 5 },
-  unreadText: { color: '#fff', fontWeight: 'bold', fontSize: 12 },
-  newChatButton: { position: 'absolute', bottom: 30, right: 20, width: 60, height: 60, borderRadius: 30, backgroundColor: '#111', justifyContent: 'center', alignItems: 'center', elevation: 5, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.25, shadowRadius: 3.84 },
-  newChatButtonText: { color: '#fff', fontSize: 30, lineHeight: 30 },
+    container: {
+        flex: 1,
+        backgroundColor: '#fff'
+    },
+    centeredContainer: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: '#fff',
+    },
+    errorText: {
+        color: 'red',
+        fontSize: 16,
+        textAlign: 'center',
+        paddingHorizontal: 20,
+    },
+    headerBar: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingHorizontal: 20,
+        paddingTop: 50,
+        paddingBottom: 30,
+        backgroundColor: '#fff'
+    },
+    headerTitle: {
+        fontSize: 32,
+        fontWeight: 'bold'
+    },
+    contactItem: {
+        flexDirection: 'row',
+        padding: 14,
+        alignItems: 'center',
+        borderBottomWidth: 1,
+        borderBottomColor: '#f0f0f0'
+    },
+    contactImage: {
+        width: 55,
+        height: 55,
+        borderRadius: 27.5,
+        marginRight: 15,
+        backgroundColor: '#fff'
+    },
+    contactInfo: {
+        flex: 1
+    },
+    contactName: {
+        fontSize: 17,
+        fontWeight: 'bold'
+    },
+    contactMessage: {
+        fontSize: 14,
+        color: '#a5addcff',
+        marginTop: 2
+    },
+    contactMeta: {
+        alignItems: 'flex-end'
+    },
+    contactTime: {
+        fontSize: 13,
+        color: '#888'
+    },
+    unreadBadge: {
+        backgroundColor: '#586eeb',
+        borderRadius: 10,
+        width: 20,
+        height: 20,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginTop: 5
+    },
+    unreadText: {
+        color: '#fff',
+        fontWeight: 'bold',
+        fontSize: 12
+    },
 });
 
 export default ContactsScreen;
